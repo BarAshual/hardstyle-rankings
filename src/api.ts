@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { REVEAL_RESULT_VERSION, TASTE_RESULT_VERSION, type RevealInput } from "./domain/reveal";
 
 export type Identity = { id: string; email?: string };
 export type Season = {
@@ -113,6 +114,7 @@ export type VoteReceipt = {
   accepted_at: string;
 };
 export interface API {
+  revealDataset?(seasonId: string, userId: string): Promise<RevealInput>;
   adminSeason(seasonId: string, userId: string): Promise<AdminSeason>;
   setLoveVisibility(action: VisibilityAction): Promise<unknown>;
   adminMembers?(seasonId: string, userId: string): Promise<AdminMember[]>;
@@ -224,6 +226,37 @@ export function createAPI(url: string, key: string): API {
     return `Bearer ${data.session.access_token}`;
   }
   return {
+    async revealDataset(seasonId, userId) {
+      const token = await adminToken(userId);
+      const { data, error } = await client.rpc("get_reveal_dataset", { p_season: seasonId })
+        .setHeader("Authorization", token).abortSignal(AbortSignal.timeout(30000));
+      if (error) throw error;
+      if (!data || data.version !== REVEAL_RESULT_VERSION || data.tasteAlgorithm !== TASTE_RESULT_VERSION || data.seasonId !== seasonId ||
+          typeof data.seasonName !== "string" || !Array.isArray(data.members) ||
+          !Array.isArray(data.tracks) || !Array.isArray(data.votes))
+        throw new Error("Unsupported or invalid result response");
+      // The guarded result RPC remains authoritative. Artwork is existing
+      // catalog metadata, requested only for its eligible track IDs after the
+      // admin/REVEAL check succeeds; a failed image read cannot hide results.
+      const tracks = data.tracks as RevealInput["tracks"];
+      const artwork = new Map<string, string>();
+      const ids = tracks.map((track) => track.id).filter((id): id is string => typeof id === "string");
+      for (let index = 0; index < ids.length; index += 100) {
+        try {
+          const response = await client.from("tracks").select("id,artwork_url")
+            .in("id", ids.slice(index, index + 100))
+            .setHeader("Authorization", token).abortSignal(AbortSignal.timeout(30000));
+          if (response.error) continue;
+          for (const row of response.data ?? []) {
+            if (typeof row.id === "string" && typeof row.artwork_url === "string")
+              artwork.set(row.id, row.artwork_url);
+          }
+        } catch { /* The existing placeholder handles unavailable images. */ }
+      }
+      return { ...data, tracks: tracks.map((track) => ({
+        ...track, artwork_url: artwork.get(track.id) ?? null,
+      })) } as RevealInput;
+    },
     async adminSeason(seasonId, userId) {
       const token = await adminToken(userId);
       // This RPC authorizes the current season's admin. No results/progress or

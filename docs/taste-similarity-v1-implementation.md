@@ -1,5 +1,7 @@
 # Love Similarity v1: Bounded Implementation Brief
 
+> Historical v1 implementation record. The [approved 2026-11-30 design](reveal-wrapped-design.md) changes empty Super Like union handling and title eligibility. Implement the successor under a distinct algorithm ID; preserve this document and the old ID as history.
+
 Prepared and implemented 2026-10-24. The approved product definition is in [results-and-wrapped.md](results-and-wrapped.md). The isolated module and synthetic tests below complete this brief; application integration and deployment remain outside its scope.
 
 ## Implemented contract

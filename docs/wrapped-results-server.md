@@ -1,4 +1,8 @@
+> Access update (2026-12-07): D54 limits both result RPCs to the season admin after REVEAL. The historical contract below records the original member publication design; its access statements are superseded.
+
 # Love similarity server contract
+
+> Historical v1 contract. The [2026-11-30 Reveal handoff](reveal-wrapped-design.md) approves a versioned successor: empty SL unions contribute zero, and authorized same-season members may view named breakdowns after REVEAL. The existing `get_love_similarity_results` RPC and `taste-love-v1` remain historical compatibility paths; they must not be silently reinterpreted. REVEAL already replaces the separate manual category gate. See [results revision](results-and-wrapped.md#approved-reveal-and-wrapped-revision-2026-11-30).
 
 Initially implemented 2026-10-25; revised for unified REVEAL on 2026-11-16 and verified in the [2026-11-17 closeout](admin-closeout.md). Concrete engineering plan recorded before the additive migration; implements the approved policy in [the integration brief](wrapped-results-integration-brief.md) and D49–D52 in [decisions.md](decisions.md). Names, storage, and DTOs below are implementation choices, not additional product decisions.
 
@@ -45,7 +49,7 @@ const result = serializeLoveSimilarityResults(seasonId, data);
 
 `serializeLoveSimilarityResults` is exported by [love-similarity-results.ts](../src/domain/love-similarity-results.ts). It validates the expected season, `taste-love-v1`, member pairs and counts and projects away extra fields. The returned `LoveSimilarityResultsDto` keeps `{seasonId, algorithm, pairs}`; each pair contains `first`, `second`, `coRatedCount`, `loveOverlap`, `slOverlap`, and `score`. Each overlap contains `intersectionCount`, `unionCount`, and `value`; score contains `value`. Defined values omit `reason`; undefined overlaps use `{value: null, reason: "empty_union"}`, and an undefined combined score uses `{value: null, reason: "undefined_overlap"}`. No rounding occurs. A zero SL overlap with a positive union is a defined zero and is distinct from an empty union. The adapter supplies no authorization and performs no I/O.
 
-Read failures use SQLSTATE 42501 for missing identity/membership or unavailable results. Admin authorization uses 42501, retired setter mutations P0001, invalid setter payloads 22023, and unsupported isolation 25000. Do not infer category state by treating failed result reads as successful empty results. The current caller's ordinary catalog/progress reads have no new result fields.
+Read failures use SQLSTATE 42501 for missing identity/admin status or unavailable results. Admin authorization uses 42501, retired setter mutations P0001, invalid setter payloads 22023, and unsupported isolation 25000. Do not infer category state by treating failed result reads as successful empty results. The current caller's ordinary catalog/progress reads have no new result fields.
 
 The season admin panel uses the existing lifecycle transition and links to the results route after REVEAL. The result screen still needs layout/copy design and tests for denied/pre-REVEAL, loading, error, defined/undefined values and evidence; keep returned data scoped to the signed-in user/season and avoid persistent preference caches or logs. This server slice introduced no controls, screen, thresholds, awards or extra formulas.
 

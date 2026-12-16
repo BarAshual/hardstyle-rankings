@@ -112,24 +112,24 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
             self.assertEqual(metadata, {'seasonId': str(self.sid), 'category': CATEGORY, 'visible': state == 'REVEAL',
                                         'state': state, 'canChange': False})
             for user in (ADMIN, MEMBER, SECOND):
-                if state == 'REVEAL':
+                if state == 'REVEAL' and user == ADMIN:
                     self.assert_envelope(call(user, READ, self.sid))
                 else:
-                    self.error('results_not_available', call, user, READ, self.sid)
+                    self.error('results_not_available' if user == ADMIN else 'season_admin_required', call, user, READ, self.sid)
             for user in (MEMBER, SECOND, OUTSIDER):
                 self.error('season_admin_required', call, user, GET, self.sid)
                 self.error('season_admin_required', call, user, SET, self.sid, True, uuid.uuid4())
-            self.error('season_membership_required', call, OUTSIDER, READ, self.sid)
-            self.error('season_membership_required', call, ADMIN, READ, other)
+            self.error('season_admin_required', call, OUTSIDER, READ, self.sid)
+            self.error('season_admin_required', call, ADMIN, READ, other)
             for visible in (False, True):
                 self.error('result_visibility_control_removed', call, ADMIN, SET, self.sid, visible, uuid.uuid4())
         self.assertEqual(self.event_count(), 0)
         self.assertEqual(self.owner_scalar('select count(*) from private.season_result_categories where season_id=%s', (self.sid,)), 0)
-        for user in (ADMIN, MEMBER, SECOND):
+        for user in (ADMIN,):
             result = call(user, READ, self.sid)
             self.assert_envelope(result)
             self.assertEqual(len(result['pairs']), 3)
-        self.error('season_membership_required', call, OUTSIDER, READ, self.sid)
+        self.error('season_admin_required', call, OUTSIDER, READ, self.sid)
 
     def test_lifecycle_is_required_even_if_private_setting_is_true(self):
         for state in ('SETUP', 'VOTING', 'LOCKED'):
@@ -139,7 +139,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
                 c.execute('insert into private.season_result_categories(season_id,category,visible) values(%s,%s,true)', (self.sid, CATEGORY))
                 for user in (ADMIN, MEMBER):
                     assume_user(c, user)
-                    self.error('results_not_available', savepoint_rpc, c, READ, self.sid)
+                    self.error('results_not_available' if user == ADMIN else 'season_admin_required', savepoint_rpc, c, READ, self.sid)
                     c.execute('reset role')
 
     def test_reveal_is_the_only_publish_action_and_legacy_setter_is_rejected(self):
@@ -149,8 +149,9 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
         self.error('result_visibility_control_removed', call, ADMIN, SET, self.sid, True, uuid.uuid4())
         call(ADMIN, 'transition_season', self.sid, 'REVEAL')
         self.assertTrue(call(ADMIN, GET, self.sid)['visible'])
-        for user in (ADMIN, MEMBER, SECOND):
-            self.assert_envelope(call(user, READ, self.sid))
+        self.assert_envelope(call(ADMIN, READ, self.sid))
+        for user in (MEMBER, SECOND):
+            self.error('season_admin_required', call, user, READ, self.sid)
         self.error('result_visibility_control_removed', call, ADMIN, SET, self.sid, False, uuid.uuid4())
 
     def test_anonymous_missing_identity_private_tables_and_execute_grants(self):
@@ -180,7 +181,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
         with connect() as c:
             before = c.execute('select * from public.votes where season_id=any(%s) order by season_id,user_id,track_id', ([self.sid, dummy],)).fetchall()
             history = c.execute('select * from public.vote_events where season_id=any(%s) order by season_id,user_id,track_id,version', ([self.sid, dummy],)).fetchall()
-        official = call(MEMBER, READ, self.sid)
+        official = call(ADMIN, READ, self.sid)
         self.assert_envelope(official)
         self.assertEqual(len(official['pairs']), 3)
         pair = official['pairs'][0]
@@ -192,13 +193,13 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
         })
         for zero in official['pairs'][1:]:
             self.assertEqual({key: zero[key] for key in COUNTS}, dict.fromkeys(COUNTS, 0))
-        dummy_result = call(MEMBER, READ, dummy)
+        dummy_result = call(ADMIN, READ, dummy)
         self.assert_envelope(dummy_result, dummy)
         self.assertEqual({key: dummy_result['pairs'][0][key] for key in COUNTS}, {
             'coRatedCount': 8, 'loveIntersectionCount': 8, 'loveUnionCount': 8,
             'slIntersectionCount': 0, 'slUnionCount': 0,
         })
-        self.assertEqual(call(MEMBER, READ, self.sid), official)
+        self.assertEqual(call(ADMIN, READ, self.sid), official)
         for user in (ADMIN, MEMBER, SECOND):
             with connect(user) as c:
                 for table in ('votes', 'vote_events'):
@@ -247,7 +248,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
             c.execute('insert into private.season_result_category_events(actor_id,action_id,season_id,category,old_visible,new_visible) values(%s,%s,%s,%s,true,false)', (ADMIN, action, self.sid, CATEGORY))
             before = c.execute('select * from private.season_result_category_events where season_id=%s', (self.sid,)).fetchall()
         self.assertTrue(call(ADMIN, GET, self.sid)['visible'])
-        self.assert_envelope(call(MEMBER, READ, self.sid))
+        self.assert_envelope(call(ADMIN, READ, self.sid))
         for visible in (False, True):
             for _ in range(2):
                 self.error('result_visibility_control_removed', call, ADMIN, SET, self.sid, visible, action)
@@ -278,7 +279,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
                 name = 'results-wait-' + str(uuid.uuid4())
                 def read():
                     try:
-                        with connect(MEMBER, name=name) as c:
+                        with connect(ADMIN, name=name) as c:
                             return rpc(c, READ, sid)
                     except psycopg.Error as error:
                         return error.diag.message_primary
@@ -305,7 +306,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
         reader_name, writer_name = 'read-' + str(uuid.uuid4()), 'reveal-' + str(uuid.uuid4())
         def read():
             try:
-                with connect(MEMBER, name=reader_name) as c:
+                with connect(ADMIN, name=reader_name) as c:
                     return rpc(c, READ, self.sid)
             except psycopg.Error as error:
                 return error.diag.message_primary
@@ -323,7 +324,7 @@ class ResultsDatabase(ResultsFixture, unittest.TestCase):
                 holder.close()
             self.assertEqual(reading.result(timeout=10), 'results_not_available')
             self.assertEqual(revealing.result(timeout=10), 'REVEAL')
-        self.assert_envelope(call(MEMBER, READ, self.sid))
+        self.assert_envelope(call(ADMIN, READ, self.sid))
 
 
 class ResultsDataAPI(ResultsFixture, unittest.TestCase):
@@ -335,7 +336,7 @@ class ResultsDataAPI(ResultsFixture, unittest.TestCase):
     def test_http_narrow_projection_season_isolation_raw_rls_and_no_store(self):
         dummy, _ = self.synthetic_ballots()
         body = {'p_season': str(self.sid)}
-        for user in (ADMIN, MEMBER, SECOND):
+        for user in (ADMIN,):
             status, result = self.request(user, 'rpc/' + READ, body)
             self.assertEqual(status, 200, result)
             self.assert_envelope(result)
@@ -347,25 +348,25 @@ class ResultsDataAPI(ResultsFixture, unittest.TestCase):
                 self.assertEqual((status, rows), (200, []))
             for table in ('season_result_categories', 'season_result_category_events'):
                 self.assertEqual(self.request(user, table)[0], 404)
-        status, result = self.request(MEMBER, 'rpc/' + READ, {'p_season': str(dummy)})
+        status, result = self.request(ADMIN, 'rpc/' + READ, {'p_season': str(dummy)})
         self.assertEqual(status, 200, result)
         self.assert_envelope(result, dummy)
-        dummy_result = self.request(MEMBER, 'rpc/' + READ, {'p_season': str(dummy)})[1]
+        dummy_result = self.request(ADMIN, 'rpc/' + READ, {'p_season': str(dummy)})[1]
         self.assertEqual(dummy_result['pairs'][0]['coRatedCount'], 8)
         self.assertEqual(dummy_result['pairs'][0]['slUnionCount'], 0)
         for user in (OUTSIDER, None):
             self.assertIn(self.request(user, 'rpc/' + READ, body)[0], (401, 403))
         # Spoofed user/category selectors are not accepted overloads.
         for extra in ({'p_user_id': ADMIN}, {'p_category': 'other'}):
-            self.assertEqual(self.request(MEMBER, 'rpc/' + READ, dict(body, **extra))[0], 404)
+            self.assertEqual(self.request(ADMIN, 'rpc/' + READ, dict(body, **extra))[0], 404)
         request = urllib.request.Request(self.url + 'rpc/' + READ, data=json.dumps(body).encode(), headers={
-            'apikey': self.config['ANON_KEY'], 'Authorization': 'Bearer ' + self.token(MEMBER),
+            'apikey': self.config['ANON_KEY'], 'Authorization': 'Bearer ' + self.token(ADMIN),
             'Content-Type': 'application/json',
         })
         with urllib.request.urlopen(request, timeout=10) as response:
             self.assertIn('no-store', response.headers.get('Cache-Control', ''))
             self.assert_envelope(json.loads(response.read()))
-        self.assertEqual(self.request(MEMBER, 'rpc/' + READ, body)[0], 200)
+        self.assertEqual(self.request(ADMIN, 'rpc/' + READ, body)[0], 200)
 
     def test_http_authorization_and_publication_in_every_state(self):
         other = self.season('Other HTTP season', admin=OUTSIDER, members=())
@@ -379,12 +380,12 @@ class ResultsDataAPI(ResultsFixture, unittest.TestCase):
                 'visible': state == 'REVEAL', 'state': state, 'canChange': False})
             for user in (ADMIN, MEMBER, SECOND):
                 status, result = self.request(user, 'rpc/' + READ, body)
-                if state == 'REVEAL':
+                if state == 'REVEAL' and user == ADMIN:
                     self.assertEqual(status, 200, result)
                     self.assert_envelope(result)
                 else:
                     self.assertEqual(status, 403, result)
-                    self.assertEqual(result['message'], 'results_not_available')
+                    self.assertEqual(result['message'], 'results_not_available' if user == ADMIN else 'season_admin_required')
                     self.assertIsNone(result['details'])
                     self.assertIsNone(result['hint'])
             for user in (MEMBER, SECOND, OUTSIDER):

@@ -35,6 +35,7 @@ const MyPicks = lazy(() =>
 const SeasonAdmin = lazy(() =>
   import("./SeasonAdmin").then((module) => ({ default: module.SeasonAdmin })),
 );
+const Reveal = lazy(() => import("./Reveal").then((module) => ({ default: module.Reveal })));
 
 const pendingKey = "hardstyle.pending-invitation";
 function pendingInvite() {
@@ -473,6 +474,8 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
           </span>
         </Link>
       </nav>
+      {home.role === "admin" && season.state === "REVEAL" && <Link className="admin-entry" to={`/seasons/${seasonId}/results`}>Explore revealed results →</Link>}
+      {home.role === "admin" && <Link className="text-link" to={`/seasons/${seasonId}/rehearsal`}>Practice the group show with synthetic votes</Link>}
       {home.role === "admin" && (
         <Link className="admin-entry" to={`/seasons/${seasonId}/admin`}>
           Season admin <span aria-hidden="true">→</span>
@@ -507,7 +510,7 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
         </div>
       </div>
       <p className="footnote">
-        Your votes are yours. The group’s preferences stay private until reveal.
+        {season.state === "REVEAL" ? "The season admin controls the private results display." : "The group’s preferences stay private until reveal."}
       </p>
     </section>
   );
@@ -544,6 +547,8 @@ function Shell() {
       <main>
         {error && <Notice>{error}</Notice>}
         <Routes>
+          <Route path="/seasons/:seasonId/results" element={<RequireAuth><Suspense fallback={<Loading />}><Reveal /></Suspense></RequireAuth>} />
+          <Route path="/seasons/:seasonId/rehearsal" element={<RequireAuth><Suspense fallback={<Loading />}><Reveal rehearsal /></Suspense></RequireAuth>} />
           <Route
             path="/seasons/:seasonId/admin"
             element={

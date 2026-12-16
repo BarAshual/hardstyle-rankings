@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Track } from "./api";
-export function Artwork({ track }: { track: Track }) {
+export function Artwork({ track }: { track: Pick<Track, "artwork_url"> }) {
   const [failed, setFailed] = useState(false);
   let url: URL | undefined;
   try {

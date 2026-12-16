@@ -1,5 +1,13 @@
 # Product Specification
 
+## Reveal V2 presentation direction (2026-12-07)
+
+The owner approved a cinematic, host-directed private awards show with dedicated scene layouts, factual interactive games, keyboard clicker control, and a welcome 20–30 minute full presentation without a hard cap. Meaningful repeated stories and tracks are allowed. See [Reveal V2](reveal-v2.md) for accepted direction, current gaps, and proposals that still need review. Existing result formulas and admin-only access remain unchanged.
+
+## Reveal and Wrapped approval (2026-11-30)
+
+The [approved handoff](reveal-wrapped-design.md) and [current result contract](results-and-wrapped.md#approved-reveal-and-wrapped-revision-2026-11-30) supersede the historical future-party descriptions below. For the party test, at REVEAL only the season admin may see named vote breakdowns and insights through guarded result reads. Full and personal results open immediately; the manual group show has separate presentation progress. Before REVEAL, members and admins receive no group preference results. The approved formulas, ranking ties, evidence thresholds and full insight pool are specified in the linked result contract and handoff. Season allowance is always read from configuration; old estimates of 40 or 50 are not code defaults.
+
 ## Accepted Product Baseline
 
 A private annual Hardstyle music ranking application for approximately 15 friends. A season represents a year, for example **Hardstyle 2026**. The first release is a mobile-first responsive web application. Native apps are not required for the POC.
@@ -57,11 +65,11 @@ The project owner's direct database access is an accepted trust boundary; crypto
 
 ## Future Party Experience
 
-The primary desired output is a rich group and interpersonal Hardstyle Wrapped, with a top 100–200 as another output and personal summaries as a bonus. Named, bounded insights for season members after REVEAL are desired; they do not authorize unrestricted individual-ballot access or export. A dedicated reveal presentation may show Track of the Year, Artist of the Year, controversial tracks, taste similarity, and other rankings and insights.
+The primary desired output is a rich group and interpersonal Hardstyle Wrapped, with a top 100–200 as another output and personal summaries as a bonus. Named, bounded insights are planned; current access is limited to the season admin after REVEAL; they do not authorize unrestricted individual-ballot access or export. A dedicated reveal presentation may show Track of the Year, Artist of the Year, controversial tracks, taste similarity, and other rankings and insights.
 
 The owner approved love similarity v1: 75% loved-track overlap plus 25% SL overlap. Equal song scores use shared competition ranks (1, 2, 2, 4), including the whole tie group at a top-N boundary. There is no minimum rater count for song rankings and no voting-power compensation for incomplete ballots. The song-scoring formulas, overall similarity, artist aggregation, awards, and defaults for other result categories remain open. See [results-and-wrapped.md](results-and-wrapped.md) for exact status, definitions, synthetic examples, and the isolated calculation implementation. Love similarity v1 is implemented as a pure module with synthetic tests. A guarded [server summary path](wrapped-results-server.md) now supplies authorized pair evidence; the [admin-panel controls](season-admin-panel.md) are now implemented while the results screen remains separate work. Do not treat candidate song formulas as approved.
 
-The love-similarity category is unavailable before `REVEAL` and becomes available to same-season members when `REVEAL` is deliberately entered. The results page owns presentation; admins cannot expose or preview results before `REVEAL`. `REVEAL` is necessary for group preference exposure, not blanket authorization to publish individual raw votes. The completed database foundation did not include result APIs or reveal controls; implementing this later slice must preserve its secrecy and integrity contracts.
+The love-similarity category is unavailable before `REVEAL` and becomes available to the season admin when `REVEAL` is deliberately entered. The results page owns presentation; admins cannot expose or preview results before `REVEAL`. `REVEAL` is necessary for group preference exposure, not blanket authorization to publish individual raw votes. The completed database foundation did not include result APIs or reveal controls; implementing this later slice must preserve its secrecy and integrity contracts.
 
 ## Accepted ingestion rules (2026-10-07)
 
