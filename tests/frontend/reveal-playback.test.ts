@@ -23,7 +23,7 @@ describe("Reveal playback contract", () => {
     expect(a).toEqual(b);
     expect(a.length).toBeGreaterThan(1);
     expect(new Set(a.map(scene => scene.id)).size).toBe(a.length);
-    expect(a.every(scene => scene.beats[0].kind === "motion" && scene.beats.some(beat => beat.id === "answer"))).toBe(true);
+    expect(a.every(scene => scene.beats[0].kind === "question" && scene.beats.some(beat => beat.id === "answer"))).toBe(true);
     expect(a.filter(scene => scene.kind === "ranking").every(scene => {
       const payload = scene.payload;
       return payload.kind === "ranking" && payload.tracks.every(track => track.strengthenedRank === payload.rank);
@@ -36,35 +36,29 @@ describe("Reveal playback contract", () => {
     const invalid = { id: "bad", kind: "ranking" as const, tracks: [{ ...result.tracks[0], id: "missing" }] };
     expect(buildShowScenes([invalid], result)).toEqual([]);
   });
-  it("automates only motion, and a manual advance during motion finishes it", () => {
+  it("starts directly on a question and advances only on action", () => {
     const scenes = fixture(), initial = firstPlayback(scenes)!;
-    const interrupted = reducePlayback(scenes, initial, { type: "advance" });
-    expect(interrupted.beatId).toBe("entrance");
-    expect(interrupted.motionDone).toBe(true);
-    expect(reducePlayback(scenes, interrupted, { type: "motion_done" })).toEqual(interrupted);
-    const question = reducePlayback(scenes, initial, { type: "motion_done" });
-    expect(question.beatId).toBe("question");
-    expect(reducePlayback(scenes, question, { type: "motion_done" })).toEqual(question);
+    expect(initial.beatId).toBe("question");
+    expect(reducePlayback(scenes, initial, { type: "advance" }).beatId).toBe("answer");
   });
-  it("pauses, goes backward, replays, skips and jumps without leaking a held answer", () => {
+  it("goes backward, replays, skips and jumps without leaking a held answer", () => {
     const scenes = fixture();
-    const question = reducePlayback(scenes, firstPlayback(scenes)!, { type: "motion_done" });
-    const paused = reducePlayback(scenes, question, { type: "toggle_pause" });
-    expect(reducePlayback(scenes, paused, { type: "advance" })).toEqual(paused);
-    const resumed = reducePlayback(scenes, paused, { type: "toggle_pause" });
-    const answer = reducePlayback(scenes, resumed, { type: "advance" });
+    const question = firstPlayback(scenes)!;
+    const answer = reducePlayback(scenes, question, { type: "advance" });
     expect(currentBeat(scenes, answer)?.beat?.kind).toBe("answer");
     expect(reducePlayback(scenes, question, { type: "reveal_answer" }).beatId).toBe("answer");
     expect(reducePlayback(scenes, answer, { type: "back" }).beatId).toBe("question");
-    expect(reducePlayback(scenes, answer, { type: "replay" }).beatId).toBe("entrance");
+    expect(reducePlayback(scenes, answer, { type: "replay" }).beatId).toBe("question");
     expect(reducePlayback(scenes, answer, { type: "skip" }).sceneId).toBe(scenes[1].id);
     const jumped = reducePlayback(scenes, answer, { type: "jump", chapterId: scenes.at(-1)!.chapterId });
     expect(jumped.sceneId).toBe(scenes.find(scene => scene.chapterId === scenes.at(-1)!.chapterId)?.id);
   });
-  it("restores only a valid scene and beat and holds playback after refresh", () => {
+  it("restores valid manual progress and migrates an old entrance to the question", () => {
     const scenes = fixture();
     localStorage.setItem("valid", JSON.stringify({ sceneId: scenes[0].id, beatId: "answer", paused: false, motionDone: false }));
-    expect(readPlayback("valid", scenes)).toMatchObject({ sceneId: scenes[0].id, beatId: "answer", paused: true });
+    expect(readPlayback("valid", scenes)).toEqual({ sceneId: scenes[0].id, beatId: "answer" });
+    localStorage.setItem("entrance", JSON.stringify({ sceneId: scenes[0].id, beatId: "entrance", paused: true, motionDone: false }));
+    expect(readPlayback("entrance", scenes)).toEqual({ sceneId: scenes[0].id, beatId: "question" });
     localStorage.setItem("invalid", JSON.stringify({ sceneId: scenes[0].id, beatId: "missing", paused: false }));
     expect(readPlayback("invalid", scenes)).toBeNull();
   });

@@ -2,16 +2,15 @@ import type { RevealMoment } from "./reveal-moments";
 import type { RankedTrack, RevealMember, RevealResult } from "./reveal";
 
 export type ChapterId = "opening" | "numbers" | "group" | "artists" | "countdown" | "finale";
-export type ShowBeat = { id: string; kind: "motion"; durationMs: number } |
-  { id: string; kind: "question" | "clue" | "guess" | "answer" | "page"; page?: number };
+export type ShowBeat = { id: string; kind: "question" | "clue" | "guess" | "answer" | "page"; page?: number };
 export type ScenePayload =
   | { kind: "ranking"; rank: number; score: number; tracks: RankedTrack[] }
   | { kind: "statistic"; track: RankedTrack; liked: number; rated: number; eligible: number }
   | { kind: "guess_dj"; clues: RankedTrack[]; answers: RevealMember[] }
   | { kind: "story"; tracks: RankedTrack[]; members: RevealMember[]; sourceIds: string[] };
 export type ShowScene = RevealMoment & { chapterId: ChapterId; beats: ShowBeat[]; payload: ScenePayload };
-export type Playback = { sceneId: string; beatId: string; paused: boolean; motionDone: boolean };
-export type PlaybackAction = { type: "advance" | "back" | "replay" | "skip" | "reveal_answer" | "toggle_pause" | "motion_done" } |
+export type Playback = { sceneId: string; beatId: string };
+export type PlaybackAction = { type: "advance" | "back" | "replay" | "skip" | "reveal_answer" } |
   { type: "jump"; chapterId: ChapterId };
 
 const PAGE_SIZE = 3;
@@ -55,10 +54,7 @@ export function buildShowScenes(moments: RevealMoment[], result: RevealResult): 
       payload = { kind: "guess_dj", clues: clues as RankedTrack[], answers: answers as RevealMember[] };
     } else payload = { kind: "story", tracks: [...new Set(stories.flatMap(story => story.trackIds))].map(id => trackById.get(id)!),
       members: [...new Set(stories.flatMap(story => story.memberIds))].map(id => memberById.get(id)!), sourceIds: stories.map(story => story.id) };
-    const beats: ShowBeat[] = [
-      { id: "entrance", kind: "motion", durationMs: 450 },
-      { id: "question", kind: "question" },
-    ];
+    const beats: ShowBeat[] = [{ id: "question", kind: "question" }];
     if (moment.kind === "insight" && moment.story.kind === "identity_three") {
       beats.push({ id: "clue:2", kind: "clue" }, { id: "clue:3", kind: "clue" }, { id: "guess", kind: "guess" });
     } else if (moment.kind === "insight" && moment.story.kind === "star_performer" && moment.story.memberIds.length === 1 &&
@@ -76,7 +72,7 @@ export function buildShowScenes(moments: RevealMoment[], result: RevealResult): 
   });
 }
 export function firstPlayback(scenes: ShowScene[]): Playback | null {
-  return scenes[0] ? { sceneId: scenes[0].id, beatId: scenes[0].beats[0].id, paused: false, motionDone: false } : null;
+  return scenes[0] ? { sceneId: scenes[0].id, beatId: scenes[0].beats[0].id } : null;
 }
 export function currentBeat(scenes: ShowScene[], state: Playback) {
   const scene = scenes.find(item => item.id === state.sceneId);
@@ -87,32 +83,30 @@ export function reducePlayback(scenes: ShowScene[], state: Playback, action: Pla
   if (index < 0) return firstPlayback(scenes) ?? state;
   const scene = scenes[index];
   const beatIndex = scene.beats.findIndex(beat => beat.id === state.beatId);
-  if (beatIndex < 0) return { ...state, beatId: scene.beats[0].id, motionDone: false };
-  if (action.type === "toggle_pause") return { ...state, paused: !state.paused };
-  if (action.type === "motion_done") return state.paused || scene.beats[beatIndex].kind !== "motion" || state.motionDone ? state : { ...state, beatId: scene.beats[beatIndex + 1].id, motionDone: false };
+  if (beatIndex < 0) return { ...state, beatId: scene.beats[0].id };
   if (action.type === "jump") {
     const target = scenes.find(item => item.chapterId === action.chapterId);
-    return target ? { sceneId: target.id, beatId: target.beats[0].id, paused: state.paused, motionDone: false } : state;
+    return target ? { sceneId: target.id, beatId: target.beats[0].id } : state;
   }
-  if (action.type === "reveal_answer") return { ...state, beatId: "answer", motionDone: true };
-  if (action.type === "replay") return { ...state, beatId: scene.beats[0].id, motionDone: false };
-  if (action.type === "skip") return scenes[index + 1] ? { sceneId: scenes[index + 1].id, beatId: scenes[index + 1].beats[0].id, paused: state.paused, motionDone: false } : state;
+  if (action.type === "reveal_answer") return { ...state, beatId: "answer" };
+  if (action.type === "replay") return { ...state, beatId: scene.beats[0].id };
+  if (action.type === "skip") return scenes[index + 1] ? { sceneId: scenes[index + 1].id, beatId: scenes[index + 1].beats[0].id } : state;
   if (action.type === "back") {
-    if (beatIndex > 0) return { ...state, beatId: scene.beats[beatIndex - 1].id, motionDone: false };
+    if (beatIndex > 0) return { ...state, beatId: scene.beats[beatIndex - 1].id };
     const previous = scenes[index - 1];
-    return previous ? { sceneId: previous.id, beatId: previous.beats.at(-1)!.id, paused: state.paused, motionDone: true } : state;
+    return previous ? { sceneId: previous.id, beatId: previous.beats.at(-1)!.id } : state;
   }
-  if (state.paused) return state;
-  if (scene.beats[beatIndex].kind === "motion" && !state.motionDone) return { ...state, motionDone: true };
-  if (beatIndex < scene.beats.length - 1) return { ...state, beatId: scene.beats[beatIndex + 1].id, motionDone: false };
+  if (beatIndex < scene.beats.length - 1) return { ...state, beatId: scene.beats[beatIndex + 1].id };
   const next = scenes[index + 1];
-  return next ? { sceneId: next.id, beatId: next.beats[0].id, paused: false, motionDone: false } : state;
+  return next ? { sceneId: next.id, beatId: next.beats[0].id } : state;
 }
 export function readPlayback(key: string, scenes: ShowScene[]): Playback | null {
   try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? "null") as Playback;
-    if (stored && typeof stored.sceneId === "string" && typeof stored.beatId === "string" && typeof stored.paused === "boolean" &&
-      currentBeat(scenes, stored)?.beat) return { ...stored, paused: true, motionDone: true };
+    const stored = JSON.parse(localStorage.getItem(key) ?? "null") as Playback | null;
+    if (stored && typeof stored.sceneId === "string" && typeof stored.beatId === "string") {
+      const candidate = { sceneId: stored.sceneId, beatId: stored.beatId === "entrance" ? "question" : stored.beatId };
+      if (currentBeat(scenes, candidate)?.beat) return candidate;
+    }
   } catch { /* Inaccessible storage leaves a fresh show. */ }
   return null;
 }

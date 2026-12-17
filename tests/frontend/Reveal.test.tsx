@@ -452,6 +452,37 @@ describe("Reveal routes", () => {
     expect(document.querySelectorAll(".personal-track-list")[1].children).toHaveLength(1);
     expect(document.querySelectorAll(".personal-track-list")[1]).toHaveTextContent("Second synthetic song");
   });
+  it("pages personal lists without changing vote totals and explains stories", async () => {
+    const api = fake();
+    const tracks = Array.from({ length: 23 }, (_, index) => ({ id: `personal-${String(index).padStart(2, "0")}`,
+      title: `Personal track ${index + 1}`, artists: [`Artist ${index + 1}`] }));
+    const votes: RevealInput["votes"] = tracks.map((track, index) => ({ memberId: identity.id, trackId: track.id,
+      choice: index < 12 ? "SUPER_LIKE" : index < 18 ? "LIKE" : "PASS" }));
+    vi.mocked(api.revealDataset!).mockResolvedValue({ seasonId: sid, seasonName: "Synthetic personal paging",
+      members: [{ id: identity.id, nickname: "One" }], tracks, votes });
+    mount(api, `/seasons/${sid}/results?view=personal`);
+    expect(await screen.findByRole("heading", { name: "Your Super Likes" })).toBeInTheDocument();
+    expect(document.querySelectorAll(".personal-gallery-card")).toHaveLength(10);
+    expect(screen.getByRole("img", { name: /Vote mix: 52\.2% Super Likes, 26\.1% Likes, 21\.7% Passed/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next Super Likes page" }));
+    expect(document.querySelectorAll(".personal-gallery-card")).toHaveLength(2);
+    expect(screen.getByText("11–12 of 12")).toBeInTheDocument();
+    expect(document.querySelectorAll(".personal-track-list")[0].children).toHaveLength(10);
+    await userEvent.click(screen.getByRole("button", { name: "Next loved tracks page" }));
+    expect(document.querySelectorAll(".personal-track-list")[0].children).toHaveLength(8);
+    await userEvent.click(screen.getByRole("button", { name: "Next all choices page" }));
+    expect(document.querySelectorAll(".personal-track-list")[1].children).toHaveLength(10);
+    await userEvent.selectOptions(screen.getByLabelText("Choice"), "PASS");
+    expect(screen.queryByText("1–5 of 5")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".personal-track-list")[1].children).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: "Next all choices page" })).not.toBeInTheDocument();
+    let starStory = [...document.querySelectorAll(".result-story-card")].find(card => card.textContent?.includes("Who gave this track a Super Like?"));
+    for (let page = 0; !starStory && page < 5; page++) {
+      await userEvent.click(screen.getByRole("button", { name: "Next your stories page" }));
+      starStory = [...document.querySelectorAll(".result-story-card")].find(card => card.textContent?.includes("Who gave this track a Super Like?"));
+    }
+    expect(starStory).toHaveTextContent("The track");
+  });
   it("isolates saved show progress by account and rejects a mismatched season payload", async () => {
     const first = fake();
     const view = mount(first);
@@ -478,20 +509,18 @@ describe("Reveal routes", () => {
     expect(await screen.findByRole("button", { name: "Start show" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue show" })).not.toBeInTheDocument();
   });
-  it("handles clicker arrows, pause, hidden controls, and repeated input", async () => {
+  it("handles clicker arrows, hidden controls, and repeated input", async () => {
     mount(fake());
     await userEvent.click(await screen.findByRole("button", { name: "Start show" }));
     await userEvent.click(screen.getByRole("button", { name: "Hide controls" }));
     expect(screen.queryByRole("button", { name: "Reveal answer" })).not.toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "p" });
-    fireEvent.keyDown(window, { key: "ArrowRight" });
-    expect(document.querySelector(".reveal-answer")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show controls" }));
-    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
     expect(document.querySelector(".reveal-answer")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    await userEvent.click(screen.getByRole("button", { name: "Show controls" }));
+    expect(screen.getByText(/Manual show. Each step changes only/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pause|Resume/ })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(document.querySelector(".reveal-answer")).not.toBeInTheDocument();
   });
