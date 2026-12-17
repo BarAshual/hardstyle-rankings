@@ -1,5 +1,7 @@
 # Wrapped Results: Season Admin Integration Brief
 
+> Historical first-screen brief. The [approved 2026-11-30 design](reveal-wrapped-design.md) supersedes its limited display and privacy proposals. Use the [current result contract](results-and-wrapped.md#approved-reveal-and-wrapped-revision-2026-11-30) for new implementation; retain this brief to explain the earlier server boundary.
+
 2026-10-25, revised 2026-11-16. REVEAL is the single deliberate publication moment; the subsequent [server slice and integration contract](wrapped-results-server.md) preserves category history for compatibility, provides guarded pair summaries and shared calculation DTOs, and the [bounded panel](season-admin-panel.md) provides lifecycle controls without fetching results. The existing [love calculation](taste-similarity-v1-implementation.md) remains unchanged mathematically.
 
 ## Accepted product contract

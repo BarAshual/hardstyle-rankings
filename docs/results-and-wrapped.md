@@ -1,5 +1,19 @@
 # Results and Wrapped Product Baseline
 
+## Reveal V2 presentation revision (2026-12-07)
+
+The approved [Reveal V2 direction](reveal-v2.md) replaces the earlier 10–12 story and 15–25 minute presentation targets. A 20–30 minute full show is welcome, without a hard cap; the host may shorten it. Repeat insight types or tracks when distinct data tells another meaningful story. Five factual game formats and dedicated visual scene families are approved, with implementation details and eligibility still under review. This is a presentation direction, not a change to scoring, thresholds, tie policy, frozen sets, or D54 admin-only results access.
+
+## Approved Reveal and Wrapped revision (2026-11-30)
+
+The [v0.7 handoff](reveal-wrapped-design.md) and [decision update](decisions.md#reveal-and-wrapped-approval-2026-11-30) supersede conflicting historical proposals in this document. Current code and migration status is tracked separately below; earlier descriptions of open formulas, private post-REVEAL individual preferences, an undefined empty SL union, or an eight-point dry SL are historical.
+
+The strengthened score is `L + 5*S + min(L+S-1,5)` for `S>0`, otherwise `L`; dry is `L+7*S`. `L` counts LIKE only. Missing is not PASS. Both use shared competition ranks. The strengthened top 30 includes the whole tie at its boundary and drives the show and Track of the Year; dry comparison appears after the podium in the show and is freely available from REVEAL in full results. All first-place ties win together.
+
+The versioned taste contract uses eligible tracks jointly rated by the pair and `0.75*loveOverlap + 0.25*slOverlap`. An empty SL union contributes zero; an empty love union leaves the combined score undefined. The taste-title threshold is joint coverage of at least `ceil(0.70 * eligible catalog size)` and a love union of at least 30. Show one decimal percent and award every eligible pair at the highest displayed value. Divisive results require at least three loves and three PASS, rank closeness to 50/50 then more actual ratings, retain shared ranks, and cap display at ten with a boundary-tie disclosure. Against the World needs exactly one SL, at least `ceil(0.70 * frozen member count)` actual ratings, and PASS from at least 75% of actual raters.
+
+The full approved insight pool, evidence rules and show interactions are in section 16 of the handoff. Full results include named per-choice track breakdowns; personal results and the manual group show are independently available only to the season admin at REVEAL for the party test. The show targets 10–12 sound stories and 15–25 host-paced minutes, with optional clues, no autoplay or site audio, and deterministic spoiler-aware selection. Rehearsal uses synthetic identities and ballots only. Frozen active catalog and member sets are captured on LOCKED; late invitation acceptance is refused. A one-time additive migration captures then-current sets for already LOCKED/REVEAL seasons. These denominator and selection completions were approved alongside the handoff.
+
 Updated 2026-10-25. This records the approved product baseline, the isolated calculation status, and the manual category-opening policy. The [server slice](wrapped-results-server.md) now implements gated pair-evidence access and private category settings locally. The [bounded admin panel](season-admin-panel.md) is now implemented; the results screen is still separate work, and no deployment is included. The owner selected love similarity v1 to move development forward; future changes remain possible through explicit, versioned decisions. Song-scoring formulas and the overall similarity formula remain open.
 
 ## Product goal
@@ -101,8 +115,8 @@ Artist aggregation, collaboration credit, prolific-artist adjustments, and title
 
 - Final calculations may run after LOCKED. Live group scoring during VOTING is unnecessary. If a formula depends on final group support, that does not require live computation.
 - SETUP -> VOTING -> LOCKED -> REVEAL remains mandatory. No group preferences, pair similarities, rankings, or popularity hints are available to members or application admins before REVEAL, including through logs, caches, exports, or errors.
-- Named, bounded post-REVEAL insights for season members are desired, including a uniquely named SL supporter when the data supports that claim. This does not authorize opening raw individual vote tables, unrestricted browsing of all personal ballots, exports, or public sharing.
-- Love similarity is unavailable before REVEAL and becomes available to same-season members when REVEAL is deliberately entered. The results page presents it as part of the unified reveal; the admin panel has no separate category-opening control. The existing lifecycle remains forward-only, one step at a time. Admins have no preference preview before REVEAL.
+- Named, bounded post-REVEAL insights are planned; current access is limited to the season admin, including a uniquely named SL supporter when the data supports that claim. This does not authorize opening raw individual vote tables, unrestricted browsing of all personal ballots, exports, or public sharing.
+- Love similarity is unavailable before REVEAL and becomes available only to the season admin when REVEAL is deliberately entered. The results page presents it as part of the unified reveal; the admin panel has no separate category-opening control. The existing lifecycle remains forward-only, one step at a time. Admins have no preference preview before REVEAL.
 - The [server contract](wrapped-results-server.md) implements category authorization/storage and a narrow pair-evidence path. Other category defaults, evidence display, and detailed presentation remain separate work. Raw-vote access is unchanged; no UI caller is added.
 - Preserve current votes, audit history, idempotency, integer vote versions, grants/RLS, lifecycle locking, and catalog eligibility. Calculations are separate derived data.
 - Use synthetic data to select and test formulas. Never inspect unrevealed real votes to tune a model. Never mix pilot data into the official season.

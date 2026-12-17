@@ -1,5 +1,9 @@
 # Data Model
 
+## Reveal snapshot contract (2026-11-30)
+
+The [approved Reveal design](reveal-wrapped-design.md) requires a frozen eligible track set and participating member set at LOCKED. Freeze IDs and a result-contract version without modifying current votes, vote events or season-track history. The same frozen set supplies ranking eligibility and the denominators for 70% coverage. A one-time additive backfill records current active track/member IDs for seasons already LOCKED/REVEAL, without examining ballots. Results remain derived from current votes belonging to those IDs. The result API exposes authorized presentation data, not direct table privileges.
+
 ## Status
 
 Versioned migrations implement this baseline. See [database-foundation.md](database-foundation.md) for concrete API contracts and security. Foreign keys restrict deletion; no destructive catalog or account operations are exposed.
