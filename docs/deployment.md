@@ -1,5 +1,11 @@
 # Deployment and production
 
+## Friend-consent production migration (2026-12-22)
+
+The owner approved applying only `20261221084345_friend_share_consent.sql` to Production project `qlljthzktgrnpsnysnwq`. A fresh read-only backup of `public`, `private`, `auth`, `storage`, migration history, and roles was saved in ignored `.tools/manual-backups/production-friend-consent-2026-12-22.tar.gz` (SHA-256 `3a9fc1b15286d406965d23fe4451e208d1c28acf9110b883d4bd35c91e42885e`). The archive contains Auth secrets and must remain private. The CLI dry run listed exactly this one pending migration; `db push --skip-vault` applied it as version `20261221084345`. No frontend redeployment was needed.
+
+Post-apply verification found zero consent rows and RLS enabled on `private.friend_share_consents`. Direct table SELECT is unavailable to `anon` and `authenticated`; only `authenticated` can execute the two consent RPCs. The official season remains `REVEAL` with 10 frozen members and 1,332 frozen tracks. Total vote and vote-event counts matched the immediate pre-change values of 11,243 and 11,501. The release source had previously been committed and pushed as `817ec87` on `preview/reveal-results-merged`; Spotify account integration remains deferred.
+
 ## Wrapped production release (2026-12-21)
 
 Owner-approved production deployment `dpl_ECcpYw9s4vzD2sCxJGPdHb8mf3m4` is `READY` and assigned to `https://tiloz-voting-2k26.vercel.app`. It uploaded the reviewed Preview source plus the final Strengthened/Dry labels and hidden Spotify account actions. The source worktree is based on commit `b13c8a1`, with uncommitted changes uploaded directly; there is no new deployed Git commit. The previous alias deployment and rollback reference is `dpl_5tcYKiNEFc3EUMbCpjsBW3htiCvJ`.
