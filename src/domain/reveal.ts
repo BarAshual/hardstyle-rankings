@@ -2,7 +2,7 @@ export const REVEAL_RESULT_VERSION = "reveal-v1";
 export const TASTE_RESULT_VERSION = "taste-love-v2";
 export type Choice = "PASS" | "LIKE" | "SUPER_LIKE";
 export type RevealMember = { id: string; nickname: string };
-export type RevealTrack = { id: string; title: string; artists: string[]; artwork_url?: string | null };
+export type RevealTrack = { id: string; title: string; artists: string[]; artwork_url?: string | null; spotify_url?: string | null };
 export type RevealVote = { memberId: string; trackId: string; choice: Choice };
 export type RevealInput = {
   seasonId: string;
@@ -224,7 +224,17 @@ export function calculateReveal(input: RevealInput): RevealResult {
   }
   // A three-track fingerprint must identify exactly one member.
   for (const member of members) {
-    const starred = ordered.filter(t => ballots.get(member.id)!.get(t.id) === "SUPER_LIKE");
+    // Tracks with the same set of Super Like supporters are interchangeable
+    // for this test. Keep the first three in rank order: a later fourth
+    // cannot form an earlier valid triple than those already retained.
+    const signatureCount = new Map<string, number>();
+    const starred = ordered.filter(t => {
+      if (ballots.get(member.id)!.get(t.id) !== "SUPER_LIKE") return false;
+      const signature = members.map(m => ballots.get(m.id)!.get(t.id) === "SUPER_LIKE" ? "1" : "0").join("");
+      const count = signatureCount.get(signature) ?? 0;
+      signatureCount.set(signature, count + 1);
+      return count < 3;
+    });
     let found: RankedTrack[] | undefined;
     outer: for (let i = 0; i < starred.length; i++) for (let j = i + 1; j < starred.length; j++) for (let k = j + 1; k < starred.length; k++) {
       const combo = [starred[i], starred[j], starred[k]];

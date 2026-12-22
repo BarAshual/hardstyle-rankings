@@ -24,6 +24,7 @@ const home: Home = {
 function fake(identity: Identity | null = user) {
   let notify: (user: Identity | null) => void = () => {};
   const api = {
+    revealDataset: vi.fn(),
     adminSeason: vi.fn(),
     setLoveVisibility: vi.fn(),
     transitionSeason: vi.fn(),
@@ -63,6 +64,31 @@ function mount(api: API, path = "/") {
 }
 
 describe("authentication and season entry", () => {
+  it("opens a personal results deep link for the signed-in member and explains snapshot absence", async () => {
+    const { api } = fake();
+    api.revealDataset = vi.fn().mockResolvedValue({ seasonId: sid, seasonName: "Synthetic",
+      members: [{ id: "someone-else", nickname: "Other" }], tracks: [], votes: [], viewerEligible: false });
+    mount(api, `/seasons/${sid}/results?view=personal`);
+    expect(await screen.findByRole("heading", { name: "My Results unavailable" })).toBeInTheDocument();
+    expect(screen.getByText(/frozen eligibility snapshot/)).toBeInTheDocument();
+    expect(api.revealDataset).toHaveBeenCalledWith(sid, user.id);
+  });
+  it.each(["SETUP", "VOTING", "LOCKED", "REVEAL"] as const)("shows the %s season action without leaking results", async (state) => {
+    const { api } = fake();
+    vi.mocked(api.home).mockResolvedValue({ ...home, season: { ...home.season, state } });
+    mount(api, `/seasons/${sid}`);
+    await screen.findByRole("heading", { name: /Welcome, Bar/ });
+    if (state === "REVEAL") {
+      expect(screen.getByRole("link", { name: /Explore Results/ })).toHaveAttribute("href", `/seasons/${sid}/results`);
+      expect(screen.queryByRole("link", { name: /Rate tracks|Rating status/ })).not.toBeInTheDocument();
+    } else if (state === "LOCKED") {
+      expect(screen.getByText("The results are on their way. Check back after the reveal.")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Explore Results/ })).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByRole("link", { name: /Rate tracks|Rating status/ })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Explore Results/ })).not.toBeInTheDocument();
+    }
+  });
   it("shows Google entry without querying private data while signed out", async () => {
     const { api } = fake(null);
     mount(api);

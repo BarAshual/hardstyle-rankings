@@ -267,6 +267,7 @@ function RatingSession({ seasonId }: { seasonId: string }) {
           seasonId={seasonId}
           current="rating"
           seasonName={home?.season.name ?? "Your season"}
+          seasonState={home?.season.state}
         />
       </div>
       <p className="rating-progress">

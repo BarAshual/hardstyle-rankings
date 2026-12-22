@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { REVEAL_RESULT_VERSION, TASTE_RESULT_VERSION, type RevealInput } from "./domain/reveal";
+import { REVEAL_RESULT_VERSION, TASTE_RESULT_VERSION, type Choice as RevealChoice, type RevealInput } from "./domain/reveal";
 
 export type Identity = { id: string; email?: string };
 export type Season = {
@@ -114,7 +114,9 @@ export type VoteReceipt = {
   accepted_at: string;
 };
 export interface API {
-  revealDataset?(seasonId: string, userId: string): Promise<RevealInput>;
+  revealDataset?(seasonId: string, userId: string): Promise<RevealInput & { viewerEligible: boolean }>;
+  friendShareConsents?(seasonId: string, userId: string): Promise<string[]>;
+  setFriendShareConsent?(seasonId: string, userId: string, allowed: boolean): Promise<boolean>;
   adminSeason(seasonId: string, userId: string): Promise<AdminSeason>;
   setLoveVisibility(action: VisibilityAction): Promise<unknown>;
   adminMembers?(seasonId: string, userId: string): Promise<AdminMember[]>;
@@ -226,36 +228,68 @@ export function createAPI(url: string, key: string): API {
     return `Bearer ${data.session.access_token}`;
   }
   return {
+    async friendShareConsents(seasonId, userId) {
+      const token = await adminToken(userId);
+      const { data, error } = await client.rpc("get_friend_share_consents", { p_season: seasonId }).setHeader("Authorization", token);
+      if (error) throw error;
+      if (!Array.isArray(data) || !data.every(value => typeof value === "string")) throw new Error("Invalid consent response");
+      return data;
+    },
+    async setFriendShareConsent(seasonId, userId, allowed) {
+      const token = await adminToken(userId);
+      const { data, error } = await client.rpc("set_friend_share_consent", { p_season: seasonId, p_allowed: allowed }).setHeader("Authorization", token);
+      if (error) throw error;
+      return data === allowed;
+    },
     async revealDataset(seasonId, userId) {
       const token = await adminToken(userId);
-      const { data, error } = await client.rpc("get_reveal_dataset", { p_season: seasonId })
+      const { data, error } = await client.rpc("get_shared_reveal_results", { p_season: seasonId })
         .setHeader("Authorization", token).abortSignal(AbortSignal.timeout(30000));
       if (error) throw error;
       if (!data || data.version !== REVEAL_RESULT_VERSION || data.tasteAlgorithm !== TASTE_RESULT_VERSION || data.seasonId !== seasonId ||
           typeof data.seasonName !== "string" || !Array.isArray(data.members) ||
-          !Array.isArray(data.tracks) || !Array.isArray(data.votes))
+          !Array.isArray(data.tracks) || typeof data.viewerEligible !== "boolean")
         throw new Error("Unsupported or invalid result response");
+      const choices: RevealChoice[] = ["PASS", "LIKE", "SUPER_LIKE"];
+      const memberIds = new Set(data.members.map((member: { id: string }) => member.id));
+      const votes: RevealInput["votes"] = [];
+      for (const track of data.tracks) {
+        if (typeof track.id !== "string" || !track.breakdown) throw new Error("Invalid result breakdown");
+        for (const choice of choices) {
+          if (!Array.isArray(track.breakdown[choice])) throw new Error("Invalid result breakdown");
+          for (const memberId of track.breakdown[choice]) {
+            if (typeof memberId !== "string" || !memberIds.has(memberId)) throw new Error("Invalid result breakdown");
+            votes.push({ trackId: track.id, memberId, choice });
+          }
+        }
+      }
       // The guarded result RPC remains authoritative. Artwork is existing
       // catalog metadata, requested only for its eligible track IDs after the
-      // admin/REVEAL check succeeds; a failed image read cannot hide results.
+      // member/REVEAL check succeeds; a failed image read cannot hide results.
       const tracks = data.tracks as RevealInput["tracks"];
-      const artwork = new Map<string, string>();
+      const artwork = new Map<string, { artwork_url?: string; spotify_url?: string }>();
       const ids = tracks.map((track) => track.id).filter((id): id is string => typeof id === "string");
       for (let index = 0; index < ids.length; index += 100) {
         try {
-          const response = await client.from("tracks").select("id,artwork_url")
+          const response = await client.from("tracks").select("id,artwork_url,spotify_url")
             .in("id", ids.slice(index, index + 100))
             .setHeader("Authorization", token).abortSignal(AbortSignal.timeout(30000));
           if (response.error) continue;
           for (const row of response.data ?? []) {
-            if (typeof row.id === "string" && typeof row.artwork_url === "string")
-              artwork.set(row.id, row.artwork_url);
+            if (typeof row.id === "string") artwork.set(row.id, {
+              artwork_url: typeof row.artwork_url === "string" ? row.artwork_url : undefined,
+              spotify_url: typeof row.spotify_url === "string" ? row.spotify_url : undefined,
+            });
           }
         } catch { /* The existing placeholder handles unavailable images. */ }
       }
-      return { ...data, tracks: tracks.map((track) => ({
-        ...track, artwork_url: artwork.get(track.id) ?? null,
-      })) } as RevealInput;
+      return { seasonId: data.seasonId, seasonName: data.seasonName,
+        members: data.members, votes, viewerEligible: data.viewerEligible,
+        tracks: tracks.map((track) => ({
+          id: track.id, title: track.title, artists: track.artists,
+          artwork_url: artwork.get(track.id)?.artwork_url ?? null,
+          spotify_url: artwork.get(track.id)?.spotify_url ?? null,
+        })) } as RevealInput & { viewerEligible: boolean };
     },
     async adminSeason(seasonId, userId) {
       const token = await adminToken(userId);

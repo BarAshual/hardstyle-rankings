@@ -399,7 +399,7 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
     SETUP: "Getting ready",
     VOTING: "Voting is open",
     LOCKED: "Voting is closed",
-    REVEAL: "Reveal season",
+    REVEAL: "The results are in",
   }[season.state];
   return (
     <section className="home">
@@ -413,13 +413,15 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
         {status}
       </p>
       <nav className="home-actions" aria-label="Season actions">
-        <Link
-          className="home-action home-action-rating"
-          to={`/seasons/${seasonId}/rate`}
+        {season.state === "LOCKED" ? <div className="home-action home-action-waiting" role="status">
+          <span className="home-action-copy"><strong>Voting is closed</strong><span className="home-action-help">The results are on their way. Check back after the reveal.</span></span>
+        </div> : <Link
+          className={`home-action ${season.state === "REVEAL" ? "home-action-results" : "home-action-rating"}`}
+          to={season.state === "REVEAL" ? `/seasons/${seasonId}/results` : `/seasons/${seasonId}/rate`}
           aria-labelledby="home-rating-label"
           aria-describedby="home-rating-help"
         >
-          <svg
+          {season.state === "REVEAL" ? <span className="results-spark" aria-hidden="true">✦</span> : <svg
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -429,13 +431,15 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
             focusable="false"
           >
             <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" />
-          </svg>
+          </svg>}
           <span className="home-action-copy">
             <strong id="home-rating-label">
-              {season.state === "VOTING" ? "Rate tracks" : "Rating status"}
+              {season.state === "REVEAL" ? "Explore Results" : season.state === "VOTING" ? "Rate tracks" : "Rating status"}
             </strong>
             <span id="home-rating-help" className="home-action-help">
-              {season.state === "VOTING"
+              {season.state === "REVEAL"
+                ? "Discover the biggest tracks, replay the show and explore your Hardstyle journey."
+                : season.state === "VOTING"
                 ? progress.unrated
                   ? `${progress.unrated} ${progress.unrated === 1 ? "track" : "tracks"} left`
                   : "You’re caught up"
@@ -444,7 +448,7 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
                   : "Voting is closed"}
             </span>
           </span>
-        </Link>
+        </Link>}
         <Link
           className="home-action"
           to={`/seasons/${seasonId}/my-picks`}
@@ -474,8 +478,6 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
           </span>
         </Link>
       </nav>
-      {home.role === "admin" && season.state === "REVEAL" && <Link className="admin-entry" to={`/seasons/${seasonId}/results`}>Explore revealed results →</Link>}
-      {home.role === "admin" && <Link className="text-link" to={`/seasons/${seasonId}/rehearsal`}>Practice the group show with synthetic votes</Link>}
       {home.role === "admin" && (
         <Link className="admin-entry" to={`/seasons/${seasonId}/admin`}>
           Season admin <span aria-hidden="true">→</span>
@@ -510,7 +512,7 @@ function SeasonHomeSession({ seasonId }: { seasonId: string }) {
         </div>
       </div>
       <p className="footnote">
-        {season.state === "REVEAL" ? "The season admin controls the private results display." : "The group’s preferences stay private until reveal."}
+        {season.state === "REVEAL" ? "The Group Show, Full Results and My Results are ready for this season." : "The group’s preferences stay private until reveal."}
       </p>
     </section>
   );

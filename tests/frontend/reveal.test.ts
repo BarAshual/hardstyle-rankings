@@ -10,6 +10,22 @@ const base = (members: string[], tracks: string[]): RevealInput => ({
 const vote = (input: RevealInput, memberId: string, trackId: string, choice: "PASS" | "LIKE" | "SUPER_LIKE") =>
   input.votes.push({ memberId, trackId, choice });
 
+it("calculates a frozen 1,332-track season with ten incomplete voters", () => {
+  const data = base(Array.from({ length: 10 }, (_, index) => `m${index}`),
+    Array.from({ length: 1332 }, (_, index) => `t${index}`));
+  for (const [index, item] of data.tracks.entries()) {
+    for (const [memberIndex, person] of data.members.entries()) {
+      if (index % 4 === 0 && memberIndex >= 8) continue;
+      vote(data, person.id, item.id, memberIndex % 3 === 0 ? "SUPER_LIKE" : memberIndex % 3 === 1 ? "LIKE" : "PASS");
+    }
+  }
+  const result = calculateReveal(data);
+  expect(result.tracks).toHaveLength(1332);
+  expect(result.tracks.find(item => item.id === "t0")?.rated).toBe(8);
+  expect(result.tracks.find(item => item.id === "t1")?.rated).toBe(10);
+  expect(result.tracks.filter(item => item.strengthenedRank === 1).length).toBeGreaterThan(1);
+});
+
 describe("approved score and ranking", () => {
   it("uses distinct LIKE and SL counts and the bounded support bonus", () => {
     expect([strengthenedScore(0, 1), strengthenedScore(3, 1), strengthenedScore(5, 1), strengthenedScore(0, 2), strengthenedScore(4, 2), strengthenedScore(10, 0)])

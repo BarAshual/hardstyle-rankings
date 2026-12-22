@@ -4,10 +4,12 @@ export function SeasonNavigation({
   seasonId,
   current,
   seasonName,
+  seasonState,
 }: {
   seasonId: string;
   current: "rating" | "picks" | "admin";
   seasonName?: string;
+  seasonState?: "SETUP" | "VOTING" | "LOCKED" | "REVEAL";
 }) {
   const rating = current !== "rating";
   return (
@@ -16,12 +18,12 @@ export function SeasonNavigation({
       {seasonName && (
         <p className="eyebrow season-navigation-season">{seasonName}</p>
       )}
-      <Link
+      {(current === "rating" || seasonState !== "LOCKED") && <Link
         className="season-navigation-next"
-        to={`/seasons/${seasonId}/${rating ? "rate" : "my-picks"}`}
+        to={seasonState === "REVEAL" && rating ? `/seasons/${seasonId}/results` : `/seasons/${seasonId}/${rating ? "rate" : "my-picks"}`}
       >
-        {rating ? "Rate tracks →" : "My Picks →"}
-      </Link>
+        {seasonState === "REVEAL" && rating ? "Explore Results →" : rating ? "Rate tracks →" : "My Picks →"}
+      </Link>}
     </nav>
   );
 }

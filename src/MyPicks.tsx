@@ -282,7 +282,7 @@ function PicksSession({ seasonId }: { seasonId: string }) {
   const closed = home?.season.state !== "VOTING";
   return (
     <section className="picks">
-      <SeasonNavigation seasonId={seasonId} current="picks" />
+      <SeasonNavigation seasonId={seasonId} current="picks" seasonState={home?.season.state} />
       <p className="eyebrow picks-season">
         {home?.season.name ?? "Your season"}
       </p>

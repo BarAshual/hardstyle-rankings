@@ -1,5 +1,9 @@
 # Product Specification
 
+## Post-Reveal member access (approved 2026-12-18)
+
+At REVEAL, every authenticated member of the season, including admins, can independently open the Group Show, Full Results, and their own My Results. Full Results keeps the approved named per-track vote breakdowns. My Results always uses the signed-in account; there is no member selector or arbitrary personal-results query. Before REVEAL, all result categories remain secret for every role. The season home replaces its voting action with Explore Results at REVEAL and shows an awaiting-results state at LOCKED. Season management permissions remain admin-only. This decision supersedes the historical admin-only party-test language below and in the earlier handoff.
+
 ## Reveal V2 presentation direction (2026-12-07)
 
 The owner approved a cinematic, host-directed private awards show with dedicated scene layouts, factual interactive games, keyboard clicker control, and a welcome 20–30 minute full presentation without a hard cap. Meaningful repeated stories and tracks are allowed. See [Reveal V2](reveal-v2.md) for accepted direction, current gaps, and proposals that still need review. Existing result formulas and admin-only access remain unchanged.

@@ -5,6 +5,10 @@ import { Artwork } from "./Artwork";
 import { calculateReveal, REVEAL_RESULT_VERSION, type Insight, type RankedTrack, type RevealInput, type RevealResult } from "./domain/reveal";
 import { buildMoments } from "./domain/reveal-moments";
 import { buildShowScenes, currentBeat, firstPlayback, readPlayback, reducePlayback, type Playback, type PlaybackAction, type ChapterId } from "./domain/reveal-playback";
+import { WrappedGallery } from "./WrappedGallery";
+import { GroupSpotify } from "./GroupSpotify";
+import { PersonalSoundtrack } from "./PersonalSoundtrack";
+import { FriendSound } from "./FriendSound";
 
 type Mode = "show" | "full" | "personal";
 const SHOW_VERSION = "show-v7";
@@ -64,6 +68,15 @@ function TrackIdentity({ track }: { track: RankedTrack }) {
   return <span className="result-track-name"><strong>{track.title}</strong><small>{track.artists.join(", ")}</small></span>;
 }
 const RESULTS_PAGE_SIZE = 10;
+function superLikeList(tracks: RankedTrack[], season: string) {
+  const ordered = [...tracks].sort((a, b) => a.strengthenedRank - b.strengthenedRank || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  return [`MY SUPER LIKES · ${season}`, `${ordered.length} tracks · Strengthened ranking`, "", ...ordered.map(t => `#${t.strengthenedRank}  ${t.title} — ${t.artists.join(", ")}`)].join("\n");
+}
+function downloadText(text: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 function ResultsPager({ label, page, total, onPage }: { label: string; page: number; total: number; onPage: (page: number) => void }) {
   const pages = Math.ceil(total / RESULTS_PAGE_SIZE);
   if (pages <= 1) return null;
@@ -97,7 +110,7 @@ function FullResults({ result }: { result: RevealResult }) {
   const ordered = useMemo(() => [...result.tracks].sort((a, b) => b[method] - a[method] || a.id.localeCompare(b.id)), [result, method]);
   const filtered = ordered.filter(t => `${t.title} ${t.artists.join(" ")}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return <section className="reveal-results full-results">
-    <div className="result-heading"><p className="eyebrow">Hardstyle rankings · {seasonLabel(result.seasonName)}</p><h2>The final ranking.</h2><p>Your year in Hardstyle. Every vote counted.</p><small>Every eligible track, including ties and tracks with no ratings.</small></div>
+    <div className="result-heading"><p className="eyebrow">Hardstyle rankings · {seasonLabel(result.seasonName)}</p><h2>The final ranking.</h2><p>Your year in Hardstyle. Every vote counted.</p><small>Every eligible track, including ties and tracks with no ratings.</small></div><GroupSpotify result={result} />
     <div className="result-toolbar">
       <div className="reveal-controls result-segments" role="group" aria-label="Ranking method">
         <button aria-pressed={method === "strengthened"} onClick={() => setMethod("strengthened")}>Strengthened</button>
@@ -131,12 +144,14 @@ function FullResults({ result }: { result: RevealResult }) {
   </section>;
 }
 function PersonalResults({ result, accountId }: { result: RevealResult; accountId: string }) {
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const [method, setMethod] = useState<"strengthened" | "dry">("strengthened");
   const [choiceFilter, setChoiceFilter] = useState<"ALL" | "PASS" | "LIKE" | "SUPER_LIKE">("ALL");
   const [starsPage, setStarsPage] = useState(0);
   const [lovedPage, setLovedPage] = useState(0);
   const [choicesPage, setChoicesPage] = useState(0);
   const [storiesPage, setStoriesPage] = useState(0);
+  const [starListMessage, setStarListMessage] = useState("");
   const mine = result.tracks.filter(t => Object.values(t.voters).some(list => list.some(m => m.id === accountId)));
   const byChoice = (choice: "PASS" | "LIKE" | "SUPER_LIKE") => mine.filter(t => t.voters[choice].some(m => m.id === accountId));
   const stars = byChoice("SUPER_LIKE");
@@ -152,7 +167,8 @@ function PersonalResults({ result, accountId }: { result: RevealResult; accountI
   const votePercent = (count: number) => mine.length ? Math.round(count * 1000 / mine.length) / 10 : 0;
   const likes = byChoice("LIKE").length;
   const passes = byChoice("PASS").length;
-  return <section className="reveal-results personal-results"><div className="result-heading"><p className="eyebrow">Your Hardstyle {seasonLabel(result.seasonName)}</p><h2><span>Your year.</span>{" "}<span>Your sound.</span></h2><p>A closer look at the music that defined your year.</p>{stars.length > 0 && <div className="personal-hero-art" aria-hidden="true"><ResultArtwork track={stars[0]} /></div>}</div>
+  return <section className="reveal-results personal-results"><div className="result-heading"><p className="eyebrow">Your Hardstyle {seasonLabel(result.seasonName)}</p><h2><span>Your year.</span>{" "}<span>Your sound.</span></h2><p>A closer look at the music that defined your year.</p><button className="wrapped-open" onClick={() => setWrappedOpen(true)}>Share My Wrapped ↗</button>{stars.length > 0 && <div className="personal-hero-art" aria-hidden="true"><ResultArtwork track={stars[0]} /></div>}</div>
+    {wrappedOpen && <WrappedGallery result={result} accountId={accountId} onClose={() => setWrappedOpen(false)} />}
     <section className="personal-numbers"><h3>Your year in numbers</h3><div className="personal-stat-grid">
       <div className="personal-stat star-stat"><span aria-hidden="true">★</span><strong>{stars.length}</strong><span>Super Likes</span><small>{votePercent(stars.length).toFixed(1)}% of your votes</small></div>
       <div className="personal-stat"><span aria-hidden="true">♫</span><strong>{mine.length}<small> / {result.tracks.length}</small></strong><span>Tracks rated</span></div>
@@ -164,7 +180,9 @@ function PersonalResults({ result, accountId }: { result: RevealResult; accountI
       const examples = result.tracks.filter(t => [p.first.id, p.second.id].every(id => t.voters.LIKE.some(m => m.id === id) || t.voters.SUPER_LIKE.some(m => m.id === id))).slice(0, 3);
       return <li key={`${p.first.id}:${p.second.id}`}>{p.first.id === accountId ? p.second.nickname : p.first.nickname}: {p.displayedPercent?.toFixed(1)}% · {p.jointlyRated} jointly rated {p.titleEligible ? "" : "· below title threshold"}{examples.length > 0 && <small> · Shared loves: {examples.map(t => t.title).join(", ")}</small>}</li>;
     })}</ol></details>}</section>
-    <section className="personal-section"><h3>Your Super Likes</h3>{stars.length ? <><div className="personal-gallery">{stars.slice(starsPage * RESULTS_PAGE_SIZE, (starsPage + 1) * RESULTS_PAGE_SIZE).map(t => <article className="personal-gallery-card" key={t.id}><ResultArtwork track={t} /><span className="superlike-mark" aria-label="Super Like">★ Super Like</span><TrackIdentity track={t} /><small className="personal-gallery-meta"><span>Strengthened #{t.strengthenedRank} · Dry #{t.dryRank}</span><span>{t.like + t.superLike - 1} other members loved it</span></small></article>)}</div><ResultsPager label="Super Likes" page={starsPage} total={stars.length} onPage={setStarsPage} /></> : <p>No Super Likes in the eligible catalog.</p>}</section>
+    <PersonalSoundtrack result={result} accountId={accountId} />
+    <FriendSound result={result} accountId={accountId} />
+    <section className="personal-section"><h3>Your Super Likes</h3>{stars.length ? <><p>Every track you gave a Super Like. Save the full list or copy it to share in a message.</p><div className="superlike-list-actions"><button onClick={() => { downloadText(superLikeList(stars, seasonLabel(result.seasonName)), "my-super-likes-2026.txt"); setStarListMessage("Full list saved."); }}>Download full list</button><button onClick={async () => { try { await navigator.clipboard.writeText(superLikeList(stars, seasonLabel(result.seasonName))); setStarListMessage("Full list copied. Paste it into a message to share."); } catch { setStarListMessage("Could not copy the list. Try downloading it instead."); } }}>Copy list to share</button></div><p role="status" aria-live="polite">{starListMessage}</p><div className="personal-gallery">{stars.slice(starsPage * RESULTS_PAGE_SIZE, (starsPage + 1) * RESULTS_PAGE_SIZE).map(t => <article className="personal-gallery-card" key={t.id}><ResultArtwork track={t} /><span className="superlike-mark" aria-label="Super Like">★ Super Like</span><TrackIdentity track={t} /><small className="personal-gallery-meta"><span>Strengthened #{t.strengthenedRank} · Dry #{t.dryRank}</span><span>{t.like + t.superLike - 1} other members loved it</span></small></article>)}</div><ResultsPager label="Super Likes" page={starsPage} total={stars.length} onPage={setStarsPage} /></> : <p>No Super Likes in the eligible catalog.</p>}</section>
     <section className="personal-section"><h3>Shared and unique loves</h3><div className="love-highlights"><article className="love-highlight shared"><span aria-hidden="true">♧</span><strong>{sharedLoves.length}</strong><h4>Shared Loves</h4><p>Music that brought you together.</p><details><summary>See tracks</summary><ul>{sharedLoves.map(t => <li key={t.id}>{t.title} · {t.artists.join(", ")}</li>)}</ul></details></article><article className={`love-highlight unique${uniqueLoves.length ? "" : " is-empty"}`}><span aria-hidden="true">✦</span><strong>{uniqueLoves.length}</strong><h4>Unique Loves</h4><p>Your own distinctive taste.</p><details><summary>See tracks</summary><ul>{uniqueLoves.map(t => <li key={t.id}>{t.title} · {t.artists.join(", ")}</li>)}</ul></details></article></div></section>
     <section className="personal-section"><h3>Your stories</h3>{stories.length ? <><div className="reveal-story-grid">{stories.slice(storiesPage * RESULTS_PAGE_SIZE, (storiesPage + 1) * RESULTS_PAGE_SIZE).map(s => <ResultStory key={s.id} story={s} tracks={result.tracks} />)}</div><ResultsPager label="your stories" page={storiesPage} total={stories.length} onPage={setStoriesPage} /></> : <p>No story involving you met its evidence rules.</p>}</section>
     <section className="personal-section"><h3>Explore your choices</h3><div className="reveal-controls result-segments" role="group" aria-label="Personal ranking method"><button aria-pressed={method === "strengthened"} onClick={() => { setMethod("strengthened"); setLovedPage(0); setChoicesPage(0); }}>Strengthened</button><button aria-pressed={method === "dry"} onClick={() => { setMethod("dry"); setLovedPage(0); setChoicesPage(0); }}>Dry</button></div>
@@ -445,6 +463,7 @@ export function Reveal({ rehearsal = false }: { rehearsal?: boolean }) {
   const [params, setParams] = useSearchParams();
   const mode = (["show", "full", "personal"] as const).includes(params.get("view") as Mode) ? params.get("view") as Mode : "show";
   const [result, setResult] = useState<RevealResult | null>(null);
+  const [viewerEligible, setViewerEligible] = useState(true);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -453,7 +472,7 @@ export function Reveal({ rehearsal = false }: { rehearsal?: boolean }) {
     const source = rehearsal
       ? api.adminSeason(seasonId, userId).then(() => rehearsalData(seasonId))
       : api.revealDataset ? api.revealDataset(seasonId, userId) : Promise.reject(new Error("Results unavailable"));
-    source.then(data => { if (data.seasonId !== seasonId) throw new Error("Result season mismatch"); const calculated = calculateReveal(data); if (active) { setResult(calculated); setState("ready"); } })
+    source.then(data => { if (data.seasonId !== seasonId) throw new Error("Result season mismatch"); const calculated = calculateReveal(data); if (active) { setViewerEligible(rehearsal || !("viewerEligible" in data) || data.viewerEligible !== false); setResult(calculated); setState("ready"); } })
       .catch(() => { if (active) setState("error"); });
     return () => { active = false; };
   }, [api, userId, seasonId, rehearsal, attempt]);
@@ -469,6 +488,7 @@ export function Reveal({ rehearsal = false }: { rehearsal?: boolean }) {
     </div>
     {mode === "show" && <GroupShow key={`${identity!.id}:${seasonId}:${rehearsal}`} result={result} accountId={identity!.id} rehearsal={rehearsal} onFull={() => switchMode("full")} />}
     {mode === "full" && <FullResults result={result} />}
-    {mode === "personal" && <PersonalResults result={result} accountId={rehearsal ? "synthetic-0" : identity!.id} />}
+    {mode === "personal" && (viewerEligible ? <PersonalResults result={result} accountId={rehearsal ? "synthetic-0" : identity!.id} />
+      : <section className="reveal-results personal-results"><div className="result-heading"><p className="eyebrow">Your Hardstyle year</p><h2>My Results unavailable</h2><p>Your membership was not in this season’s frozen eligibility snapshot at LOCKED. You can still explore the Group Show and Full Results.</p></div></section>)}
   </div>;
 }

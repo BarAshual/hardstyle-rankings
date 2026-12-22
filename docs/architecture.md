@@ -1,5 +1,9 @@
 # Architecture
 
+## Post-Reveal authorization boundary (2026-12-18)
+
+`20261218122012_member_reveal_results.sql` adds `get_shared_reveal_results(p_season uuid)`. It derives identity with `auth.uid()` through `private.require_user()`, checks same-season membership and REVEAL under the season row lock, and returns no-store responses. Its frozen eligibility projection contains members, tracks, named per-track `PASS`/`LIKE`/`SUPER_LIKE` breakdowns, and a `viewerEligible` flag derived only for the caller. It has no target-user parameter, email, vote versions, audit history, or direct table grants. The client adapts this shared projection to the existing pure calculation; scoring and story selection are unchanged. The older `get_reveal_dataset` all-ballots RPC is revoked from API roles. My Results is rendered only for the signed-in account, and a member absent from the LOCKED snapshot sees an explicit unavailable state without changing eligibility. Named breakdowns inherently allow a reader to infer another member's choices; the private My Results presentation and any personal endpoint remain owner-only. The historical admin-only description below is superseded for the three results experiences.
+
 ## Reveal V2 presentation proposal (2026-12-07)
 
 The owner approved the [Reveal V2 product direction](reveal-v2.md). A typed scene/beat adapter, deterministic composer, and host playback controller are proposed presentation boundaries, pending contract review. Keep them separate from the existing pure result calculation and server authorization. The guarded Reveal DTO does not carry artwork; after its admin and REVEAL authorization succeeds, the client may read existing `tracks.artwork_url` for only those eligible track IDs through catalog RLS. Failed artwork reads fall back locally and never block results. Do not widen result access or alter scoring as a side effect of presentation work.
@@ -94,3 +98,7 @@ The first bounded local Spotify importer is implemented by `20261007000100_catal
 ## Mobile rating presentation (2026-10-11)
 
 Unrated Rating gestures and buttons share the unchanged pending-action journal, receipt validator, and cast_vote path. Gesture cancellation stops at submission. A confirmed receipt permits a directional card exit; existing authoritative home/next-track reads determine progress, allowance and the next eligible track. The mounted layout holds a stable card slot during reads and offers read-only retry after a confirmed vote. No speculative/background queue, local authority counters, additional RPC, database permission, Auth, or secrecy change is introduced. My Picks shares local official provider-link artwork but has no swipe editing. Calibration and browser-versus-device verification are recorded in [frontend.md](frontend.md).
+
+## Personal Wrapped and Soundtracks (local, not deployed)
+
+The [personal implementation review](personal-wrapped-soundtracks.md) extends the authorized member REVEAL result projection. Pure client selectors reuse the existing result engine for ranking, ties, personal choice and similarity. Canvas and MediaRecorder exports stay on the listener's device; no public results route, image upload or export service is added. Spotify playlist creation uses each listener's separate PKCE grant, exact catalog track links and an explicit create action. The new default-off private friend-consent table and guarded RPCs are the only schema addition; the client rechecks both consents before shared export. This migration has not been applied to Production.
